@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <title>Biyoinformatik Kriz Odası</title>
+    <style>
+        @font-face {
+            font-family: 'KlingonFont'; /* Fonta bir isim veriyoruz */
+            src: url('/assets/klingon font.ttf') format('woff2'); /* Font dosyasının yolu */
+            /* Eğer .ttf gibi başka formatlarınız varsa buraya ekleyebilirsiniz:
+               src: url('/assets/klingon.ttf') format('truetype');
+            */
+        }
+
+        body { background-color: #0d1117; color: #58a6ff; font-family: 'Courier New', Courier, monospace; text-align: center; padding: 20px; }
+        .panel { border: 1px solid #30363d; padding: 20px; margin: 20px auto; max-width: 600px; border-radius: 10px; background: #161b22; }
+        .color-dot { display: inline-block; width: 40px; height: 40px; border-radius: 50%; margin: 10px; animation: pulse-glow 1.5s infinite alternate ease-in-out; }
+        .blue { background-color: #1f75fe; box-shadow: 0 0 10px #1f75fe, 0 0 25px #1f75fe, inset 0 0 8px rgba(255,255,255,0.4); }
+        .green { background-color: #1cac78; box-shadow: 0 0 10px #1cac78, 0 0 25px #1cac78, inset 0 0 8px rgba(255,255,255,0.4); }
+        .yellow { background-color: #fce883; box-shadow: 0 0 10px #fce883, 0 0 25px #fce883, inset 0 0 8px rgba(255,255,255,0.4); }
+        .red { background-color: #ee204d; box-shadow: 0 0 10px #ee204d, 0 0 25px #ee204d, inset 0 0 8px rgba(255,255,255,0.4); }
+        input, select, button { padding: 10px; margin: 5px; border-radius: 5px; border: 1px solid #58a6ff; background: #0d1117; color: #c9d1d9; }
+        button { background: #238636; color: white; cursor: pointer; font-weight: bold; }
+        #global-board { font-size: 24px; letter-spacing: 5px; color: #39d353; margin-bottom: 20px; }
+        .hidden { display: none; }
+
+        @keyframes flash-green-glow {
+            0% { color: #ffffff; text-shadow: 0 0 20px #39d353, 0 0 40px #39d353, 0 0 60px #ffffff; }
+            100% { color: #39d353; text-shadow: none; }
+        }
+        .flash-anim {
+            animation: flash-green-glow 0.8s ease-out;
+        }
+        
+        @keyframes shake-error {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-10px); }
+            40%, 80% { transform: translateX(10px); }
+        }
+        .error-shake {
+            animation: shake-error 0.4s ease-in-out;
+            border-color: #ee204d !important;
+            box-shadow: 0 0 20px rgba(238, 32, 77, 0.6) !important;
+        }
+
+        .klingon-font {
+            font-family: 'KlingonFont', 'Courier New', monospace; /* Font bulunamazsa Courier'e döner */
+            text-transform: uppercase; /* Klingon fontları genellikle büyük harflerle daha iyi çalışır */
+            transition: text-shadow 0.3s ease-in-out;
+        }
+
+        .klingon-font:hover {
+            text-shadow: 0 0 10px currentColor, 0 0 20px currentColor;
+        }
+
+        #matrix-background {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1; /* Panellerin arkasında kalmasını sağlar */
+        }
+
+        @keyframes pulse-glow {
+            0% { transform: scale(0.92); filter: brightness(0.9); }
+            100% { transform: scale(1.08); filter: brightness(1.3); }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="matrix-background"></canvas>
+
+    <!-- Sağ Üst Kontroller -->
+    <div id="top-right-controls" style="position: fixed; top: 20px; right: 20px; z-index: 100; display: flex; align-items: center; gap: 10px;">
+        <!-- Mute Butonu -->
+        <button id="mute-btn" onclick="toggleMute()" style="background: rgba(13, 17, 23, 0.9); border: 1px solid #8b949e; color: #8b949e; border-radius: 8px; width: 45px; height: 45px; font-size: 20px; cursor: pointer; backdrop-filter: blur(5px); transition: 0.3s;">
+            <span id="mute-icon">🔊</span>
+        </button>
+        <!-- Profil / Kimlik Kartı -->
+        <div id="user-profile-card" class="hidden" style="background: rgba(13, 17, 23, 0.9); border: 1px solid #39d353; border-radius: 8px; padding: 10px 15px; box-shadow: 0 0 10px rgba(57, 211, 83, 0.4); backdrop-filter: blur(5px); transition: 0.5s;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <div id="profile-icon" style="width: 32px; height: 32px; background: #0d1117; border: 1px solid currentColor; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px;">🕵️</div>
+                <div style="text-align: left;">
+                    <div id="profile-role" style="font-size: 10px; color: #8b949e; text-transform: uppercase; letter-spacing: 1px;">Ajan Kimliği</div>
+                    <div id="profile-name" style="color: #39d353; font-weight: bold; font-size: 15px; text-transform: uppercase;"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Giriş Ekranı -->
+    <div class="panel" id="login-panel">
+        <h1 id="scramble-title" class="klingon-font" data-tr="MERHABA" style="font-size: 64px; color: #ffffff; text-shadow: 0 0 15px #ffffff, 0 0 30px #ffffff; margin-bottom: 20px; height: 75px;"></h1>
+        <h2 class="klingon-font" data-tr="Sisteme Giriş" style="margin-top: 0;">choHwI' 'elwI'</h2>
+        <div id="login-buttons" style="display: flex; flex-direction: column; align-items: center; gap: 15px;">
+            <button onclick="showStudentLogin()" class="klingon-font" data-tr="Ajan (Öğrenci) Girişi" style="font-size: 24px; padding: 20px; width: 100%; background-color: #238636; box-shadow: 0 0 20px rgba(35, 134, 54, 0.4); border: 2px solid #39d353;">QI'lop (ghojwI') 'elwI'</button>
+            <button onclick="showAdminLogin()" class="klingon-font" data-tr="Yönetici Girişi" style="font-size: 14px; padding: 10px; width: 60%; background-color: transparent; border: 1px solid #30363d; color: #8b949e;">ghoS'wI' 'elwI'</button>
+        </div>
+
+        <div id="admin-login-section" class="hidden">
+            <h3 class="klingon-font" data-tr="Yönetici Girişi">ghoS'wI' 'elwI'</h3>
+            <input type="password" id="login-admin-pass" class="klingon-font" placeholder="ghoS'wI' mI'wI'" data-tr-placeholder="Yönetici Şifresi" onkeypress="if(event.key === 'Enter') adminLogin()">
+            <button onclick="adminLogin()" class="klingon-font" data-tr="Giriş Yap">yI'el</button>
+            <button onclick="backToLogin()" class="klingon-font" data-tr="Geri">yItlha'</button>
+        </div>
+
+        <div id="student-login-section" class="hidden">
+            <h3 class="klingon-font" data-tr="Ajan Girişi">QI'lop 'elwI'</h3>
+            <input type="text" id="login-student-name" class="klingon-font" placeholder="ponglIj" data-tr-placeholder="Adınız" onkeypress="if(event.key === 'Enter') studentLogin()">
+            <button onclick="studentLogin()" class="klingon-font" data-tr="Bağlan">yIghoS</button>
+            <button onclick="backToLogin()" class="klingon-font" data-tr="Geri">yItlha'</button>
+        </div>
+    </div>
+
+    <!-- Üst Kısım: Tüm Sınıfın Gördüğü Canlı Pano -->
+    <div class="panel hidden" id="global-board-panel">
+        <h2>🌐 KÜRESEL ŞİFRE PANOSU</h2>
+        <div id="global-board">_ _ _ _ _</div>
+        <p id="solver-info" style="color: #8b949e; font-size: 12px;"></p>
+        <div id="public-agent-status" style="margin-top: 15px; border-top: 1px solid #30363d; padding-top: 15px;">
+            <p style="font-size: 12px; color: #8b949e; margin-top: 0; margin-bottom: 10px;">Ajan Durumları</p>
+            <div id="public-agent-list" style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;"></div>
+        </div>
+    </div>
+
+    <!-- Görev Yöneticisi (Admin) Girişi -->
+    <div class="panel hidden" id="admin-panel">
+        <h3>🔑 Yönetici Konsolu</h3>
+        <p style="color: #39d353; font-weight: bold;">📡 Aktif Ajan Sayısı: <span id="active-agent-count">0</span></p>
+        <ul id="active-agent-list" style="color: #8b949e; font-size: 14px; text-align: left; background: #0d1117; padding: 10px 25px; border-radius: 5px; border: 1px solid #30363d; max-height: 120px; overflow-y: auto;"></ul>
+        <select id="game-mode">
+            <option value="collaborative">İşbirliği Modu (Harfler Bölüştürülür)</option>
+            <option value="individual">Bireysel Mod (Herkes Tüm Kelimeyi Çözer)</option>
+        </select>
+        <input type="text" id="secret-word" placeholder="Gizli Kelime (Örn: KLINGON)">
+        <select id="stage-select">
+            <option value="1">Aşama 1: Tam Kılavuzlu (Kod + Harf)</option>
+            <option value="2">Aşama 2: Hızlanma (Sadece Harf)</option>
+            <option value="3">Aşama 3: Usta Uzman (Tüm Cümle)</option>
+        </select>
+        <button onclick="sendMission()">Sekans Cihazını Başlat</button>
+    </div>
+
+    <!-- Biyoinformatik Uzmanı (Öğrenci) Görev İstasyonu -->
+    <div class="panel hidden" id="student-panel">
+        <div id="waiting-mission-section">
+            <h3>⏳ Görev Bekleniyor...</h3>
+            <p style="color: #8b949e;">Yönetici sekans cihazını başlattığında veriler buraya düşecek.</p>
+        </div>
+        
+        <div id="active-mission-section" class="hidden">
+            <h3>🔬 Sekans Cihazı Verisi Geldi!</h3>
+            
+            <div id="color-display"></div> <!-- Renkler buraya düşecek -->
+
+            <div id="stage-1-inputs" class="hidden">
+                <p>İkili Kodları (Bit) Girin:</p>
+                <input type="text" maxlength="2" size="2" class="bin-input"> <input type="text" maxlength="2" size="2" class="bin-input"> 
+                <input type="text" maxlength="2" size="2" class="bin-input"> <input type="text" maxlength="2" size="2" class="bin-input">
+                <p>Bulunan Harf:</p>
+                <input type="text" id="s1-letter" size="10">
+            </div>
+
+            <div id="stage-2-inputs" class="hidden">
+                <p>Bulunan Harf:</p>
+                <input type="text" id="s2-letter" size="10">
+            </div>
+
+            <div id="stage-3-inputs" class="hidden">
+                <p>Bulunan Cümle/Kelime:</p>
+                <input type="text" id="s3-word">
+            </div>
+
+            <p id="feedback-message" class="hidden" style="color: #39d353; font-size: 14px; font-weight: bold; margin: 10px 0;"></p>
+            <button id="submit-btn" onclick="submitAnswer()">Merkeze Gönder</button>
+            <button id="next-btn" class="hidden" onclick="nextTask()" style="background-color: #1f75fe;">Sıradaki Harfe Geç</button>
+        </div>
+    </div>
+
+    <!-- Türkçe Çeviri Yardımcısı (Ekranın Altı) -->
+    <div id="translation-helper" style="position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%); text-align: center; z-index: 10;">
+        <p style="color: #8b949e; font-size: 14px; margin: 0 0 8px 0; font-style: italic;">Sorun mu yaşıyorsun?</p>
+        <button id="translate-btn" onclick="askTranslate()" style="font-size: 14px; padding: 8px 16px; background: rgba(210, 153, 34, 0.1); border: 1px dashed #d29922; color: #d29922; cursor: pointer; border-radius: 5px; transition: 0.3s;">Türkçeye Çevir</button>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="client.js"></script>
+
+    <script>
+        // Matrix DNA Arkaplan Animasyonu
+        const canvas = document.getElementById('matrix-background');
+        const ctx = canvas.getContext('2d');
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        const dnaLetters = ['A', 'C', 'G', 'T'];
+        const fontSize = 16;
+        const columns = canvas.width / fontSize;
+
+        const drops = [];
+        for (let x = 0; x < columns; x++) {
+            drops[x] = 1;
+        }
+
+        function drawMatrix() {
+            // Arkaplanı hafifçe silerek iz bırakma efekti oluştur
+            ctx.fillStyle = 'rgba(13, 17, 23, 0.05)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = '#39d353'; // DNA harflerinin rengi
+
+            for (let i = 0; i < drops.length; i++) {
+                const text = dnaLetters[Math.floor(Math.random() * dnaLetters.length)];
+                
+                // A, T, G, C harflerini %50 ihtimalle Klingonca %50 ihtimalle Standart basar
+                if (Math.random() > 0.5) {
+                    ctx.font = fontSize + 'px KlingonFont, monospace';
+                } else {
+                    ctx.font = fontSize + 'px monospace';
+                }
+                ctx.fillText(text, i * fontSize, drops[i] * fontSize);
+
+                if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
+                    drops[i] = 0;
+                }
+                drops[i]++;
+            }
+        }
+
+        setInterval(drawMatrix, 40);
+
+        // Lazer Ses Efekti (Web Audio API kullanarak dosyasız ses üretimi)
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const masterGain = audioCtx.createGain();
+        masterGain.connect(audioCtx.destination);
+        let isMuted = false;
+
+        
+        function playLaserSound() {
+            // Tarayıcı kısıtlamalarını aşmak için context'i devam ettir
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            oscillator.type = 'sawtooth'; // Lazer için testere dişi dalgası
+            oscillator.frequency.setValueAtTime(800, audioCtx.currentTime); // Başlangıç frekansı
+            oscillator.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.15); // Hızla düşen frekans
+
+            gainNode.gain.setValueAtTime(0.05, audioCtx.currentTime); // Düşük ses seviyesi (Rahatsız etmemesi için)
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15); // Sesi azaltarak bitir
+
+            oscillator.connect(gainNode);
+            gainNode.connect(masterGain);
+
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.15);
+        }
+
+        // Hata Ses Efekti (Mutasyon Tespit Edildiğinde)
+        function playErrorSound() {
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+
+            osc.type = 'sawtooth'; // Sert ve cızırtılı bir ses (buzzer)
+            osc.frequency.setValueAtTime(120, audioCtx.currentTime); // Kalın bir ton
+            osc.frequency.exponentialRampToValueAtTime(60, audioCtx.currentTime + 0.25); // Aşağı doğru kayan frekans
+
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25);
+
+            osc.connect(gainNode);
+            gainNode.connect(masterGain);
+
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.25);
+        }
+
+        // Tüm Klingonca elemanlara hover (üzerine gelme) efekti ekle
+        document.querySelectorAll('.klingon-font').forEach(el => {
+            el.addEventListener('mouseenter', playLaserSound);
+        });
+
+        // Ortam Sesi (Ambient Hum) - Uzay gemisi motoru uğultusu
+        let ambientStarted = false;
+        function startAmbientSound() {
+            if (ambientStarted) return;
+            ambientStarted = true;
+
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            const osc1 = audioCtx.createOscillator();
+            osc1.type = 'sine';
+            osc1.frequency.value = 55; // Kalın motor uğultusu (Düşük frekans)
+
+            const osc2 = audioCtx.createOscillator();
+            osc2.type = 'triangle';
+            osc2.frequency.value = 54.5; // Titreşim efekti (beating) için hafif kaydırılmış frekans
+
+            const gainNode = audioCtx.createGain();
+            gainNode.gain.value = 0.03; // Çok düşük, arka plan seviyesi (Rahatsız etmeyecek şiddette)
+
+            osc1.connect(gainNode);
+            osc2.connect(gainNode);
+            gainNode.connect(masterGain);
+
+            osc1.start();
+            osc2.start();
+        }
+
+        // Tarayıcı güvenlik politikaları gereği, ortam sesi ancak kullanıcı sayfaya bir kez tıkladığında başlayabilir
+        document.addEventListener('click', startAmbientSound, { once: true });
+
+        // Ses Açma/Kapama Fonksiyonu
+        function toggleMute() {
+            isMuted = !isMuted;
+            const muteIcon = document.getElementById('mute-icon');
+            const muteBtn = document.getElementById('mute-btn');
+
+            if (isMuted) {
+                masterGain.gain.setValueAtTime(0, audioCtx.currentTime);
+                battleMusic.muted = true;
+                adminMusic.muted = true;
+                muteIcon.innerText = '🔇';
+                muteBtn.style.borderColor = '#ee204d'; // Kırmızı çerçeve
+            } else {
+                masterGain.gain.setValueAtTime(1, audioCtx.currentTime);
+                battleMusic.muted = false;
+                adminMusic.muted = false;
+                muteIcon.innerText = '🔊';
+                muteBtn.style.borderColor = '#8b949e'; // Normal çerçeve
+            }
+        }
+
+        // Görev (Savaş) Müziği
+        const battleMusic = new Audio('/assets/battle.mp3');
+        battleMusic.loop = true;
+        battleMusic.volume = 0.25; // Sesi çok yüksek olmasın, efektleri bastırmasın
+
+        function playBattleMusic() {
+            battleMusic.play().catch(e => console.warn('Müzik başlatılamadı (tarayıcı izni gerekebilir):', e));
+        }
+
+        function stopBattleMusic() {
+            battleMusic.pause();
+            battleMusic.currentTime = 0;
+        }
+
+        // Yönetici Kriz Müziği
+        const adminMusic = new Audio('/assets/admin-crisis.mp3'); // İsterseniz battle.mp3 olarak değiştirebilirsiniz
+        adminMusic.loop = true;
+        adminMusic.volume = 0.20; // Arka planda hafif, gerilimli bir ses seviyesi
+
+        function playAdminMusic() {
+            adminMusic.play().catch(e => console.warn('Yönetici müziği başlatılamadı:', e));
+        }
+
+        function stopAdminMusic() {
+            adminMusic.pause();
+            adminMusic.currentTime = 0;
+        }
+
+        // Türkçe Çeviri Gizli Sorusu (Easter Egg)
+        function askTranslate() {
+            const answer = prompt("Evrenin en kral hocası olarak bilinen zat-ı muhterem kimdir?");
+            if (answer && answer.toLocaleLowerCase('tr-TR').trim() === "çağdaş hoca") {
+                document.querySelectorAll('[data-tr]').forEach(el => {
+                    if (el.id === 'scramble-title') {
+                        el.classList.remove('klingon-font');
+                        // Şifre çözülme animasyonunu Türkçe versiyon için tekrar oynat
+                        fx.setText(el.getAttribute('data-tr'));
+                    } else {
+                        el.innerText = el.getAttribute('data-tr');
+                        el.classList.remove('klingon-font');
+                    }
+                });
+                document.querySelectorAll('[data-tr-placeholder]').forEach(el => {
+                    el.placeholder = el.getAttribute('data-tr-placeholder');
+                    el.classList.remove('klingon-font');
+                });
+                document.getElementById('translation-helper').style.display = 'none'; // Tüm yardım alanını sakla
+            } else if (answer !== null) {
+                alert("Hatalı kimlik tespiti! Çeviri reddedildi.");
+            }
+        }
+
+        // Karışan Harf Animasyonu (Text Scramble Effect)
+        class TextScramble {
+            constructor(el) {
+                this.el = el;
+                this.chars = 'KLINGONACGT!?*#<>';
+                this.update = this.update.bind(this);
+            }
+            setText(newText) {
+                const oldText = this.el.innerText;
+                const length = Math.max(oldText.length, newText.length);
+                const promise = new Promise((resolve) => (this.resolve = resolve));
+                this.queue = [];
+                for (let i = 0; i < length; i++) {
+                    const from = oldText[i] || '';
+                    const to = newText[i] || '';
+                    const start = Math.floor(Math.random() * 40);
+                    const end = start + Math.floor(Math.random() * 40);
+                    this.queue.push({ from, to, start, end });
+                }
+                cancelAnimationFrame(this.frameRequest);
+                this.frame = 0;
+                this.update();
+                return promise;
+            }
+            update() {
+                let output = '';
+                let complete = 0;
+                for (let i = 0, n = this.queue.length; i < n; i++) {
+                    let { from, to, start, end, char } = this.queue[i];
+                    if (this.frame >= end) {
+                        complete++;
+                        output += to;
+                    } else if (this.frame >= start) {
+                        if (!char || Math.random() < 0.28) {
+                            char = this.randomChar();
+                            this.queue[i].char = char;
+                        }
+                        output += `<span>${char}</span>`;
+                    } else {
+                        output += from;
+                    }
+                }
+                this.el.innerHTML = output;
+                if (complete === this.queue.length) {
+                    this.resolve();
+                } else {
+                    this.frameRequest = requestAnimationFrame(this.update);
+                    this.frame++;
+                }
+            }
+            randomChar() {
+                return this.chars[Math.floor(Math.random() * this.chars.length)];
+            }
+        }
+
+        const titleElement = document.getElementById('scramble-title');
+        const fx = new TextScramble(titleElement);
+        fx.setText('MERHABA');
+    </script>
+</body>
+</html>
